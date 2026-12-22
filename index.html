@@ -4,24 +4,32 @@
 <meta charset="utf-8">
 <title>Ask Mithu</title>
 <meta name="description" content="An interactive, hand-drawn parrot fortune teller in the style of Indian street parrot astrology. Tap the gate of a painted wooden box, a green parrot hops out, pulls a card from a messy deck and drops it on the rug, and the card rises in purple magic and flips to show a fortune for the day. Loose ink lines and watercolour washes. Also: tarot card draw, daily fortune, kili josiyam.">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#e8b24c">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Kalam:wght@400;700&family=Yatra+One&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light;--ink:#1d1614;--plum:#2a1246;--sun:#f2b33d}
 *{box-sizing:border-box;min-width:0}
-html,body{height:100%}
+html,body{height:100%;overscroll-behavior:none}
+html{background:#e8b24c}
+html,body,body *{touch-action:none}
 body{margin:0;background:var(--sun);color:var(--ink);font:17px/1.4 Kalam,"Comic Sans MS",cursive;overflow:hidden;position:relative;-webkit-tap-highlight-color:transparent}
+/* iPhone Safari: the page is made taller than the gap between the bars, so the art shows behind them */
+html.tall,html.tall body{height:auto;overflow:visible;overflow-x:clip}
+#view{position:absolute;left:0;right:0}
+#inset{position:absolute;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
 canvas{display:block}
-#stage,#fx{position:absolute;inset:0;width:100%;height:100%}
+#stage,#fx{position:absolute;left:0;top:0;width:100%;height:100%}
 #fx{pointer-events:none;z-index:4}
-button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;touch-action:manipulation}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}
 button:focus-visible{outline:4px dashed var(--plum);outline-offset:4px;border-radius:12px}
 [hidden]{display:none!important}
 </style>
 </head>
 <body>
-<canvas id="stage" aria-hidden="true"></canvas>
+<canvas id="stage" aria-hidden="true"></canvas><i id="inset" aria-hidden="true"></i>
+<main id="view">
 
 <style>
 header{position:absolute;left:0;right:0;z-index:2;display:flex;flex-direction:column;align-items:center;text-align:center;pointer-events:none;transition:opacity .35s}
@@ -55,8 +63,9 @@ h1 img{display:block;width:100%;height:100%;object-fit:contain}
 #again:active{transform:translateX(-50%) translateY(2px)}
 </style>
 <div id="card"><div id="back"></div><div id="front"><div id="words" aria-live="polite"></div></div></div>
-<canvas id="fx" aria-hidden="true"></canvas>
 <button id="again" hidden>Put the card back</button>
+</main>
+<canvas id="fx" aria-hidden="true"></canvas>
 
 <script>
 /* ---------- tiny helpers ---------- */
@@ -216,20 +225,31 @@ function paintFront(c,k){seed=991+k*37;wash(c,round(12,12,276,447,20),'#fbe6ae',
 const stage=$('stage'),fx=$('fx'),g=stage.getContext('2d'),f=fx.getContext('2d');
 let vw,vh,dpr,s,W,H,ox,oy,bg,boxes,gateImg,deckS,rugS,ring,puff,spark,shadow,marigold;
 const BX=72,BY=300,BK=.86,OPEN=[[583,588],[850,586],[856,925],[592,927]].map(([x,y])=>[BX+x*BK,BY+y*BK]);
-function size(){vw=innerWidth;vh=innerHeight;dpr=min(devicePixelRatio||1,2);s=min(vw/1000,vh/1800);W=vw/s;H=vh/s;ox=(W-1000)/2;oy=(H-1700)*.8;
-  for(const c of[stage,fx]){c.width=vw*dpr;c.height=vh*dpr}
+// Safari on iPhone lays its status bar and toolbar over the page but starts the page below the first. So there the page
+// gets SKY px of extra sky above (it sits scrolled by that much) and spare grass below. Everything that matters stays in
+// #view, the clear part of the screen: `top0` px down the page and `vh` px high.
+const inSafari='standalone'in navigator&&navigator.maxTouchPoints>1&&!navigator.standalone&&window.top===window,SKY=72,GRASS=140;
+let top0=0,skip=0,tail=0;
+function hold(){if(Math.abs(scrollY-skip)>1)scrollTo(0,skip)}
+function size(){vw=document.documentElement.clientWidth||innerWidth;
+  const pad=getComputedStyle($('inset')),it=parseFloat(pad.paddingTop)||0,ib=parseFloat(pad.paddingBottom)||0,tall=inSafari&&it<1;
+  skip=tall?SKY:0;tail=tall?GRASS:0;top0=skip+it;vh=innerHeight-it;const full=top0+vh+tail;
+  document.documentElement.classList.toggle('tall',tall);document.body.style.height=tall?full+'px':'';
+  $('view').style.top=top0+'px';$('view').style.height=vh+'px';for(const c of[stage,fx])c.style.height=full+'px';
+dpr=min(devicePixelRatio||1,2);s=min(vw/1000,vh/1800);W=vw/s;H=vh/s;ox=(W-1000)/2;oy=(H-1700)*.8;
+  for(const c of[stage,fx]){c.width=vw*dpr;c.height=full*dpr}
   const h=document.querySelector('header');h.style.top=88*s+'px';h.style.height=(oy+288-88)*s+'px';
   const b=$('gate').style;b.left=(ox+BX+190*BK)*s+'px';b.top=(oy+BY+530*BK)*s+'px';b.width=740*BK*s+'px';b.height=460*BK*s+'px';
   cardH=min(vh*.64,1.57*min(vw*.8,340));cardW=cardH/1.57;const k=$('card').style;k.width=cardW+'px';k.height=cardH+'px';fit();
-  cy0=max(cardH/2+44,vh*.44);$('again').style.top=min(vh-62,cy0+cardH/2+20)+'px';paintScene()}
+  cy0=max(cardH/2+44,vh*.44);$('again').style.top=min(vh-62-ib,cy0+cardH/2+20)+'px';paintScene();hold()}
 let cardW,cardH,cy0;
-function paintScene(){seed=77;bg=cv(vw*dpr,vh*dpr);const c=bg.getContext('2d');c.scale(s*dpr,s*dpr);const hz=oy+860;
-  wash(c,[[-60,-60],[W+60,-60],[W+60,hz+60],[-60,hz+60]],'#f4b942',{sharp:true,bleed:0,edge:0});
-  for(let i=0;i<7;i++){const y=60+i*(hz/7),x=rnd()*W*.6-80;wash(c,[[x,y],[x+W*.35,y-26],[x+W*.75,y+6],[x+W*.4,y+38]],i>3?'#ee8f5a':'#f9d36c',{bleed:22,a:.5,edge:0})}
+function paintScene(){seed=77;bg=cv(stage.width,stage.height);const c=bg.getContext('2d');c.setTransform(s*dpr,0,0,s*dpr,0,top0*dpr);const hi=-top0/s-60,lo=H+tail/s+60;const hz=oy+860;
+  wash(c,[[-60,hi],[W+60,hi],[W+60,hz+60],[-60,hz+60]],'#f4b942',{sharp:true,bleed:0,edge:0});
+  for(let i=top0>30?-1:0;i<7;i++){const y=60+i*(hz/7),x=rnd()*W*.6-80;wash(c,[[x,y],[x+W*.35,y-26],[x+W*.75,y+6],[x+W*.4,y+38]],i>3?'#ee8f5a':'#f9d36c',{bleed:22,a:.5,edge:0})}
   const sx=ox+862,sy=oy+575;wash(c,oval(sx,sy,132,132,16),'#e2502f',{bleed:14,edge:.12});ink(c,oval(sx,sy,128,128,16),{closed:true,w:5});
   for(let i=0;i<20;i++){const t=i/20*TAU;ink(c,[[sx+158*cos(t),sy+158*sin(t)],[sx+(184+(i%2)*20)*cos(t+.03),sy+(184+(i%2)*20)*sin(t+.03)]],{w:5,passes:1})}
   // pale paper wash behind the lettering, like the halo round the box
-  {const b=document.querySelector('h1').getBoundingClientRect(),x=b.left/s,y=b.top/s,w=b.width/s,h=b.height/s;wash(c,[[x-26,y+h*.2],[x+w*.12,y-4],[x+w*.6,y-8],[x+w+18,y+h*.22],[x+w+34,y+h*.75],[x+w*.8,y+h+2],[x+w*.35,y+h],[x-10,y+h*.82]],'#fdf0cf',{bleed:13,a:.88,edge:.1})}
+  {const b=document.querySelector('h1').getBoundingClientRect(),x=b.left/s,y=(b.top-$('view').getBoundingClientRect().top)/s,w=b.width/s,h=b.height/s;wash(c,[[x-26,y+h*.2],[x+w*.12,y-4],[x+w*.6,y-8],[x+w+18,y+h*.22],[x+w+34,y+h*.75],[x+w*.8,y+h+2],[x+w*.35,y+h],[x-10,y+h*.82]],'#fdf0cf',{bleed:13,a:.88,edge:.1})}
   // hills
   const hill=(y,a,col,ph,n=9)=>{const p=Array.from({length:n+1},(_,i)=>[-80+i*(W+160)/n,y-a*(.5+.5*sin(i*1.7+ph))]);wash(c,[...p,[W+90,y+400],[-90,y+400]],col,{bleed:12,edge:.14});ink(c,p,{w:5})};
   hill(hz-40,120,'#a978a8',.4);hill(hz+20,90,'#4f8f86',2.2);
@@ -238,10 +258,10 @@ function paintScene(){seed=77;bg=cv(vw*dpr,vh*dpr);const c=bg.getContext('2d');c
   palm(ox+952,hz+60,.95);palm(ox+20,hz+70,1.05);
   if(W>1250){palm(ox-190,hz+40,1.3);palm(ox+1200,hz+50,1.35);palm(ox-430,hz+60,.9);palm(ox+1420,hz+70,.95)}
   // grass
-  const gt=hz+70;wash(c,[[-60,gt],[W*.3,gt-26],[W*.7,gt+8],[W+60,gt-14],[W+60,H+60],[-60,H+60]],'#8fb544',{bleed:16,edge:.12});
-  for(let i=0;i<9;i++){const y=gt+40+i*(H-gt)/9,x=rnd()*W-100;wash(c,[[x,y],[x+170,y-22],[x+380,y],[x+180,y+26]],i%2?'#6f9e3c':'#b5c651',{bleed:16,a:.6,edge:0})}
+  const gt=hz+70;wash(c,[[-60,gt],[W*.3,gt-26],[W*.7,gt+8],[W+60,gt-14],[W+60,lo],[-60,lo]],'#8fb544',{bleed:16,edge:.12});
+  for(let i=0;i<9;i++){const y=gt+40+i*(lo-gt)/9,x=rnd()*W-100;wash(c,[[x,y],[x+170,y-22],[x+380,y],[x+180,y+26]],i%2?'#6f9e3c':'#b5c651',{bleed:16,a:.6,edge:0})}
   ink(c,[[-20,gt],[W*.3,gt-24],[W*.7,gt+8],[W+20,gt-12]],{w:4});
-  const n=W/9|0;for(let i=0;i<n;i++){const x=rnd()*W,y=gt+30+rnd()*(H-gt),k=.6+(y-gt)/(H-gt);for(const d of[-9,0,10])ink(c,[[x+d*.5,y],[x+d,y-14*k],[x+d*2.1*k,y-(26+rnd()*14)*k]],{w:3.4*k,passes:1,col:rnd()<.5?'#2f5a26':'#17120f'});if(i%11==0){dab(c,x,y-36*k,8*k,7*k,i%2?'#e0628a':'#fbe27a',{bleed:3})}}
+  const n=W/9*(lo-gt)/(H+60-gt)|0;for(let i=0;i<n;i++){const x=rnd()*W,y=gt+30+rnd()*(lo-gt),k=.6+min(1,(y-gt)/(H-gt));for(const d of[-9,0,10])ink(c,[[x+d*.5,y],[x+d,y-14*k],[x+d*2.1*k,y-(26+rnd()*14)*k]],{w:3.4*k,passes:1,col:rnd()<.5?'#2f5a26':'#17120f'});if(i%11==0){dab(c,x,y-36*k,8*k,7*k,i%2?'#e0628a':'#fbe27a',{bleed:3})}}
   // rug
   const Q=(u,v)=>{const y=oy+1035+585*v,h=lerp(425,505,v);return[ox+500+(u*2-1)*h,y]},strip=(a,b,col,o)=>wash(c,[Q(a[0],a[1]),Q(b[0],a[1]),Q(b[0],b[1]),Q(a[0],b[1])],col,{sharp:true,bleed:7,...o});
   wash(c,[Q(-.03,.02),Q(1.03,.02),Q(1.04,1.05),Q(-.04,1.05)],'#3d4a1f',{sharp:true,bleed:14,a:.45,edge:0});
@@ -296,7 +316,7 @@ function pose(){const h=(a,b,A)=>t>a&&t<b?A*sin(PI*prog(t,a,b)):0,hop=h(1.45,2.1
   p.sq=1-.1*h(2.15,2.35,1)-.1*h(3.05,3.25,1);return p}
 function flat(c,x,y,rot,k=1){c.save();c.translate(x,y);c.globalAlpha=.4;c.drawImage(shadow.f[0],-CW*.75,-10,CW*1.5,70);c.globalAlpha=1;c.scale(1,.62);c.rotate(rot);drawBack(c,-CW*k/2,-CH*k/2,k);c.restore()}
 const DT=(m,a)=>{ // world position of a held card, from its canvas matrix
-  const k=s*dpr;return{x:m.e/k-ox,y:m.f/k-oy,r:Math.atan2(m.b,m.a)}};
+  const k=s*dpr;return{x:m.e/k-ox,y:(m.f-top0*dpr)/k-oy,r:Math.atan2(m.b,m.a)}};
 function fall(c,from,to,k,rot0,rot1,arc=0){const e=k*k*.6+k*.4,x=lerp(from.x,to[0],k),y=lerp(from.y,to[1],e)-arc*sin(PI*k);if(k>=1)return flat(c,to[0],to[1],rot1);c.save();c.translate(x,y);c.scale(1,lerp(1,.62,k));c.rotate(lerp(rot0,rot1,k));drawBack(c,-CW/2,-CH/2);c.restore()}
 // Mithu's mood: he throws away 0 to 3 cards before he is happy. The toss is one stretch of the timeline (3.6 to 5.0)
 // that is skipped or replayed; jump() blends the pose so the seam doesn't show.
@@ -310,7 +330,7 @@ function fuss(){ // called every frame while he is choosing
 const once=(k,at,fn)=>{if(t>=at&&!fired[k]){fired[k]=1;fn()}};
 
 function draw(){const k=s*dpr,p=pose();g.setTransform(1,0,0,1,0,0);g.globalAlpha=1;g.drawImage(bg,0,0);
-  g.setTransform(k,0,0,k,0,0);toran(g,clock);g.translate(ox,oy);
+  g.setTransform(k,0,0,k,0,top0*dpr);toran(g,clock);g.translate(ox,oy);
   const box=boxes[frame%3];if(box)g.drawImage(box,BX,BY,box.width*BK,box.height*BK);
   const inside=t<1.45,out=prog(t,1.4,1.7);
   // inside the box, seen through the opening
@@ -333,15 +353,15 @@ function draw(){const k=s*dpr,p=pose();g.setTransform(1,0,0,1,0,0);g.globalAlpha
 /* ---------- purple magic + the big card ---------- */
 function magic(p){const k=s*dpr;f.setTransform(1,0,0,1,0,0);f.clearRect(0,0,fx.width,fx.height);const el=$('card');
   const on=mode=='show'||mode=='reveal'?prog(t,7.35,8.3):mode=='back'?1-back:0;
-  document.body.classList.toggle('dark',on>.02);if(on<=0){el.style.visibility='hidden';return}
+  const dk=on>.02;if(dk!=document.body.classList.contains('dark')){document.body.classList.toggle('dark',dk);const col=dk?'#3a1a55':'#e8b24c';document.documentElement.style.background=document.body.style.background=col;document.querySelector('meta[name=theme-color]').content=col}if(on<=0){el.style.visibility='hidden';return}
   const cx=W/2,cy=cy0/s,gx=ox+DROP[0],gy=oy+DROP[1],up=mode=='back'?1-ease(back):ease(prog(t,7.7,8.75)),flip=mode=='back'?1:ease(prog(t,8.75,9.55)),X=lerp(gx,cx,up),Y=lerp(gy,cy,up),R=lerp(150,cardH/s*.62,up);
-  g.setTransform(k,0,0,k,0,0);g.globalAlpha=on*.8;g.fillStyle='#22093f';g.fillRect(0,0,W,H);
+  g.setTransform(k,0,0,k,0,top0*dpr);g.globalAlpha=on*.8;g.fillStyle='#22093f';g.fillRect(0,-top0/s-2,W,(top0+vh+tail)/s+4);
   // drifting watercolour smoke
   for(let i=0;i<11;i++){const a=clock*(.25+.03*i)+i*2.4,r=R*(.55+.42*sin(clock*.5+i*1.9)),z=R*(.9+.25*sin(i*3.1));g.globalAlpha=on*(.34+.12*sin(clock+i));const q=puff[i%3].f[0];g.drawImage(q,X+r*cos(a)-z/1.3,Y+r*1.15*sin(a)*lerp(.4,1,up)-z/1.3,z*1.54,z*1.54)}
   // mandala
   g.save();g.translate(X,Y);g.scale(1,lerp(.5,1,up));g.rotate(clock*.16);const z=R*1.22*lerp(.7,1,up)/420;g.scale(z,z);g.globalAlpha=on*.85;g.drawImage(ring.f[0],-420,-420,840,840);g.restore();
   // ribbons winding around the card: far half on the stage, near half over the card
-  f.setTransform(k,0,0,k,0,0);const hw=lerp(110,cardW/s*.66,up),hh=lerp(60,cardH/s*.56,up),wind=on*(1-.72*prog(t,9.3,10.2));
+  f.setTransform(k,0,0,k,0,top0*dpr);const hw=lerp(110,cardW/s*.66,up),hh=lerp(60,cardH/s*.56,up),wind=on*(1-.72*prog(t,9.3,10.2));
   for(let r=0;r<3;r++)for(let i=0;i<46;i++){const u=i/46,a=clock*3.2+r*2.1+u*6.4,A=(v,b)=>[X+hw*(1+.12*sin(v*9+r))*cos(b),Y+hh*(1-2*v)+16*sin(b)],P=A(u,a),Q=A(u+1/46,a+6.4/46),c=sin(a)>0?f:g;const near=c===f,wi=(7+30*sin(PI*u))*(.75+.25*sin(i*.6+r+frame));c.globalAlpha=(near?wind*(1-prog(t,9.2,9.9)):on)*sin(PI*u)*.28;c.strokeStyle=['#c77dff','#8f3fe0','#f3a8ff'][r];c.lineCap='butt';c.lineWidth=wi*2.2;c.beginPath();c.moveTo(...P);c.lineTo(...Q);c.stroke();c.globalAlpha*=2.8;c.lineWidth=wi*.6;c.stroke()}
   if(!calm)for(let n=(t>8.7&&t<9.5?4:random()<.5?1:0);n--&&parts.length<90;){const a=random()*TAU;parts.push({x:X+cos(a)*hw*1.1,y:Y+sin(a)*hh*1.05,vx:cos(a)*70+(random()-.5)*60,vy:sin(a)*60-70,l:0,m:1+random()*1.4,z:18+random()*34,k:random()*4|0})}
   for(const q of parts){const u=q.l/q.m;f.globalAlpha=on*sin(PI*min(1,u*.9+.1));const z=q.z*(1.1-.5*u)*(.8+.2*sin(clock*9+q.x));f.drawImage(spark[q.k].f[frame%3],q.x-z/2,q.y-z/2,z,z)}
@@ -397,7 +417,7 @@ function step(d){clock+=d;frame=calm?0:clock*7|0;
   for(const q of parts){q.l+=d;q.x+=q.vx*d;q.y+=q.vy*d;q.vy-=20*d}parts=parts.filter(q=>q.l<q.m);draw()}
 let prev=0,manual=false;function loop(n){if(!manual)step(min(.05,(n-prev)/1000));prev=n;requestAnimationFrame(loop)}
 (async()=>{let im;[grain,gateImg,...boxes]=await Promise.all(['grain.jpg','gate.webp','box0.webp','box1.webp','box2.webp'].map(load));
-  makeBird();makeProps();size();addEventListener('resize',size);document.fonts?.load('20px "Yatra One"','हाथी');document.fonts?.load('17px Kalam');window.ready=true;requestAnimationFrame(n=>{prev=n;loop(n)})})();
+  makeBird();makeProps();size();addEventListener('resize',()=>{size();draw()});if(inSafari){try{history.scrollRestoration='manual'}catch{}addEventListener('scroll',hold,{passive:true});addEventListener('pageshow',hold);addEventListener('touchmove',e=>e.preventDefault(),{passive:false})}document.fonts?.load('20px "Yatra One"','हाथी');document.fonts?.load('17px Kalam');window.ready=true;requestAnimationFrame(n=>{prev=n;loop(n)})})();
 </script>
 </body>
 </html>
